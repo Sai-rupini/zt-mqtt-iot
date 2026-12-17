@@ -1,0 +1,13 @@
+# Generated secrets / certs / runtime data  -- NEVER commit these
+generated/
+data/
+results/
+*.pcap
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+.vscode/
+.idea/

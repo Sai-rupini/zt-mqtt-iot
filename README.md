@@ -1,0 +1,63 @@
+# Zero-Trust Secure MQTT + Micro-Segmentation Framework (software simulation)
+
+JNTU-GV CE Vizianagaram · IV B.Tech IT · Batch 1 · Mentor: Dr W. Anil
+
+Layer 1 **Secure MQTT** (per-device password, TLS, default-deny Mosquitto ACLs) +
+Layer 2 **Zero Trust** (Python policy engine -> nftables, quarantine) + Layer 3 **Monitoring** (SQLite + Streamlit).
+
+```
+ sensor_A   camera_1   actuator_A   monitor      each device lives in its OWN subnet (10.10.N.0/24)
+    |          |           |           |
+    +----------+-----[ gateway ]-------+---- broker (Mosquitto, TLS 8883)      gateway = nftables + policy engine
+                     (only router)     +---- logger (UDP 5140 + broker log -> SQLite) <- dashboard (Streamlit :8501)
+```
+Devices can only reach each other through `gateway`, whose firewall is generated from `config/` by `src/ztmqtt/nft.py`.
+"Compromised" = quarantine rules: device can only send log datagrams to `logger`; existing sessions are cut.
+
+## Quick start (needs Docker Desktop / Docker Engine with compose v2 + Python 3.9+)
+```bash
+git clone <your-repo-url> && cd zt-mqtt-iot
+pip install -r requirements.txt
+python scripts/setup.py              # certs, passwords, ACLs  (-> generated/, never committed)
+docker compose up --build -d         # first build takes a few minutes
+docker compose ps                    # all 8 services "running"
+```
+Open **http://localhost:8501** - you should see 6 devices, telemetry arriving, events filling up.
+Windows: use Docker Desktop with the WSL2 backend; run commands in PowerShell or WSL.
+
+## Run everything the panel will see
+```bash
+python tests/run_scenarios.py        # 7 scenarios + measurements -> results/report.md
+pytest -q tests/test_nft.py          # unit tests, no Docker needed
+```
+Manual demo: in the dashboard click **Mark compromised** on `camera_1`, then
+`docker exec camera_1 python -m ztmqtt.probe scan` (nothing reachable) and see the *Blocked attempts* tab.
+
+## Handy commands
+| What | Command |
+|---|---|
+| Logs of a service | `docker compose logs -f gateway` |
+| Event log from terminal | `docker exec dashboard python -m ztmqtt.cli events 30` |
+| Mark / restore device | `docker exec dashboard python -m ztmqtt.cli compromise camera_1` / `restore camera_1` |
+| Flat vs Zero-Trust | `... cli mode flat` / `... cli mode zero_trust` |
+| Attack from a device | `docker exec sensor_A python -m ztmqtt.probe scan` |
+| Wrong login | `docker exec sensor_A python -m ztmqtt.probe connect --password bad` |
+| Active firewall rules | `docker exec gateway nft list ruleset` |
+| Wireshark capture | `data/captures/mqtt.pcap` after run_scenarios (open in Wireshark) |
+| Stop / wipe | `docker compose down` / `docker compose down -v && rm -rf data generated` |
+
+## Where to change things
+* Add a device: `config/inventory.yaml` (+ a service and a network in `docker-compose.yml`), then `python scripts/setup.py`.
+* Change who may talk to whom / which topics: `config/policies.yaml`, re-run setup, `docker compose up -d`.
+* Firewall logic: `src/ztmqtt/nft.py` (tested in `tests/test_nft.py`). Engine loop: `policy_engine.py`.
+
+## Troubleshooting
+* **Broker restarts / "Unable to open pwfile"** -> run `python scripts/setup.py`, then `docker compose up -d --force-recreate broker`.
+* **Devices never connect** -> `docker compose logs gateway` (nft errors?). `docker exec gateway nft list ruleset` must show table `ztfw`.
+* **Nothing on dashboard** -> `ls data/` must contain `zt.db`; check `docker compose logs logger`.
+* **Linux SELinux** -> add `:z` to the volume mounts in compose.
+
+## Honest limits (say these to the panel)
+Lab-scale simulation · compromise is marked manually · username/password over server-side TLS (mTLS = future) ·
+IP is weak identity (spoofable) so the inventory maps IP -> role · devices keep CAP_NET_ADMIN only to set their route ·
+the `1883` plain listener exists only for the TLS-cost measurement and is firewalled off by default · all tests on a closed lab we own.

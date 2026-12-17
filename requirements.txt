@@ -1,0 +1,4 @@
+# Host-side tools only (setup script + tests). Containers install their own deps in the Dockerfiles.
+pyyaml>=6.0
+cryptography>=42
+pytest>=8

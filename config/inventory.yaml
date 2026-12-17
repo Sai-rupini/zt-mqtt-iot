@@ -1,0 +1,18 @@
+# Device inventory: the single source of truth for identities.
+# Everything else (passwords, ACLs, firewall rules, docker networks) is derived from this + policies.yaml.
+# NOTE: an IP address is weak proof of identity (it can be spoofed). We map IP -> role here and say so in the report.
+mqtt:
+  host: broker
+  tls_port: 8883
+  plain_port: 1883        # lab-only listener, blocked by the firewall unless "benchmark_plain" is switched on
+  topic_root: lab/site1
+logger:
+  host: logger
+  port: 5140              # UDP "logging path" - the only thing a quarantined device may still reach
+devices:
+  broker:     {role: broker,   ip: 10.10.1.10}
+  monitor:    {role: monitor,  ip: 10.10.2.10}
+  sensor_A:   {role: sensor,   ip: 10.10.3.10}
+  camera_1:   {role: camera,   ip: 10.10.4.10}
+  actuator_A: {role: actuator, ip: 10.10.5.10}
+  logger:     {role: logger,   ip: 10.10.6.10}

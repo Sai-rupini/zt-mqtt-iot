@@ -1,0 +1,101 @@
+# Topology: every device in its OWN subnet; the only router between them is `gateway` (nftables + policy engine).
+x-dev: &dev
+  image: ztmqtt-core
+  build: .
+  cap_add: [NET_ADMIN]                       # only to set the default route at start
+  restart: unless-stopped
+  entrypoint: ["/entrypoint.sh"]
+  command: ["python", "-m", "ztmqtt.devices"]
+  extra_hosts: ["broker:10.10.1.10", "logger:10.10.6.10"]
+  volumes:
+    - ./src:/app/src:ro
+    - ./config:/app/config:ro
+    - ./generated/certs/ca.crt:/app/certs/ca.crt:ro
+  depends_on: [broker, logger, gateway]
+
+services:
+  broker:
+    image: eclipse-mosquitto:2.0.20
+    container_name: broker
+    cap_add: [NET_ADMIN]
+    restart: unless-stopped
+    volumes:
+      - ./generated/mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./generated/mosquitto/passwd:/mosquitto/config/passwd:ro
+      - ./generated/mosquitto/acl:/mosquitto/config/acl:ro
+      - ./generated/certs:/mosquitto/certs:ro
+      - ./data/mosquitto_log:/mosquitto/log
+    entrypoint: ["/bin/sh", "-c", "ip route replace default via 10.10.1.254 && exec /docker-entrypoint.sh mosquitto -c /mosquitto/config/mosquitto.conf"]
+    networks: {seg_broker: {ipv4_address: 10.10.1.10}}
+
+  logger:
+    <<: *dev
+    container_name: logger
+    command: ["python", "-m", "ztmqtt.logger_service"]
+    depends_on: [gateway]
+    env_file: generated/secrets/logger.env
+    environment: {ZT_DB: /app/data/zt.db, MOSQ_LOG: /mosquitto_log/mosquitto.log}
+    volumes:
+      - ./src:/app/src:ro
+      - ./config:/app/config:ro
+      - ./data:/app/data
+      - ./data/mosquitto_log:/mosquitto_log:ro
+    networks: {seg_logger: {ipv4_address: 10.10.6.10}}
+
+  gateway:
+    image: ztmqtt-core
+    build: .
+    container_name: gateway
+    cap_add: [NET_ADMIN]
+    sysctls: {net.ipv4.ip_forward: "1"}
+    restart: unless-stopped
+    entrypoint: []
+    command: ["python", "-m", "ztmqtt.policy_engine"]
+    environment: {ZT_DB: /app/data/zt.db}
+    volumes: ["./src:/app/src:ro", "./config:/app/config:ro", "./data:/app/data"]
+    networks:
+      seg_broker:   {ipv4_address: 10.10.1.254}
+      seg_monitor:  {ipv4_address: 10.10.2.254}
+      seg_sensor:   {ipv4_address: 10.10.3.254}
+      seg_camera:   {ipv4_address: 10.10.4.254}
+      seg_actuator: {ipv4_address: 10.10.5.254}
+      seg_logger:   {ipv4_address: 10.10.6.254}
+
+  monitor:
+    <<: *dev
+    container_name: monitor
+    env_file: generated/secrets/monitor.env
+    networks: {seg_monitor: {ipv4_address: 10.10.2.10}}
+  sensor_A:
+    <<: *dev
+    container_name: sensor_A
+    env_file: generated/secrets/sensor_A.env
+    networks: {seg_sensor: {ipv4_address: 10.10.3.10}}
+  camera_1:
+    <<: *dev
+    container_name: camera_1
+    env_file: generated/secrets/camera_1.env
+    networks: {seg_camera: {ipv4_address: 10.10.4.10}}
+  actuator_A:
+    <<: *dev
+    container_name: actuator_A
+    env_file: generated/secrets/actuator_A.env
+    networks: {seg_actuator: {ipv4_address: 10.10.5.10}}
+
+  dashboard:
+    build: {context: ., dockerfile: Dockerfile.dashboard}
+    image: ztmqtt-dashboard
+    container_name: dashboard
+    restart: unless-stopped
+    command: ["streamlit", "run", "src/ztmqtt/dashboard.py", "--server.port=8501", "--server.address=0.0.0.0", "--browser.gatherUsageStats=false"]
+    environment: {ZT_DB: /app/data/zt.db}
+    volumes: ["./src:/app/src:ro", "./config:/app/config:ro", "./data:/app/data"]
+    ports: ["8501:8501"]
+
+networks:
+  seg_broker:   {ipam: {config: [{subnet: 10.10.1.0/24}]}}
+  seg_monitor:  {ipam: {config: [{subnet: 10.10.2.0/24}]}}
+  seg_sensor:   {ipam: {config: [{subnet: 10.10.3.0/24}]}}
+  seg_camera:   {ipam: {config: [{subnet: 10.10.4.0/24}]}}
+  seg_actuator: {ipam: {config: [{subnet: 10.10.5.0/24}]}}
+  seg_logger:   {ipam: {config: [{subnet: 10.10.6.0/24}]}}

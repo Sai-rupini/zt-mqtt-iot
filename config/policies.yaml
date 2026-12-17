@@ -1,0 +1,27 @@
+# Role policies (least privilege, default deny).
+# "allow" = NEW connections this role may open. Replies to allowed connections are accepted automatically (stateful).
+roles:
+  sensor:   {allow: [{to: broker, proto: tcp, port: 8883}, {to: logger, proto: udp, port: 5140}]}
+  camera:   {allow: [{to: broker, proto: tcp, port: 8883}, {to: logger, proto: udp, port: 5140}]}
+  actuator: {allow: [{to: broker, proto: tcp, port: 8883}, {to: logger, proto: udp, port: 5140}]}
+  monitor:  {allow: [{to: broker, proto: tcp, port: 8883}, {to: logger, proto: udp, port: 5140}]}
+  broker:   {allow: []}
+  logger:   {allow: []}
+
+# What a device marked "compromised" may still do: only send log lines to the logger.
+quarantine:
+  allow: [{to: logger, proto: udp, port: 5140}]
+
+# Extra rule only added when the dashboard/CLI switch "benchmark_plain" is ON (used for the TLS-vs-plain tests).
+benchmark_plain:
+  allow: [{from: monitor, to: broker, proto: tcp, port: 1883}]
+
+# Mosquitto topic ACLs per role. {device} is replaced by the device name. Anything not listed is denied.
+mqtt_acl:
+  sensor:   [{access: write, topic: "lab/site1/{device}/telemetry"}]
+  camera:   [{access: write, topic: "lab/site1/{device}/telemetry"}]
+  actuator: [{access: read,  topic: "lab/site1/{device}/command"},
+             {access: write, topic: "lab/site1/{device}/status"}]
+  monitor:  [{access: read,  topic: "lab/site1/#"},
+             {access: write, topic: "lab/site1/+/command"},
+             {access: readwrite, topic: "lab/bench/#"}]   # only for latency measurements
