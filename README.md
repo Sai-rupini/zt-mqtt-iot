@@ -57,7 +57,4 @@ Manual demo: in the dashboard click **Mark compromised** on `camera_1`, then
 * **Nothing on dashboard** -> `ls data/` must contain `zt.db`; check `docker compose logs logger`.
 * **Linux SELinux** -> add `:z` to the volume mounts in compose.
 
-## Honest limits (say these to the panel)
-Lab-scale simulation · compromise is marked manually · username/password over server-side TLS (mTLS = future) ·
-IP is weak identity (spoofable) so the inventory maps IP -> role · devices keep CAP_NET_ADMIN only to set their route ·
-the `1883` plain listener exists only for the TLS-cost measurement and is firewalled off by default · all tests on a closed lab we own.
+
