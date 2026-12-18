@@ -16,7 +16,7 @@ Devices can only reach each other through `gateway`, whose firewall is generated
 
 ## Quick start (needs Docker Desktop / Docker Engine with compose v2 + Python 3.9+)
 ```bash
-git clone <your-repo-url> && cd zt-mqtt-iot
+git clone https://github.com/Sai-rupini/zt-mqtt-iot.git && cd zt-mqtt-iot
 pip install -r requirements.txt
 python scripts/setup.py              # certs, passwords, ACLs  (-> generated/, never committed)
 docker compose up --build -d         # first build takes a few minutes
